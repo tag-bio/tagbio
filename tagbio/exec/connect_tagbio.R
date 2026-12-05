@@ -175,6 +175,10 @@ url <- NULL
 if (!is.null(fc_params$`url`)) {
   url <- fc_params$`url`
 }
+# A bare tagConnect() in the plugin reaches this same server, on whatever port it bound.
+if (!is.null(url)) {
+  Sys.setenv(TAGBIO_PLUGIN_URL = url)
+}
 fc_token <- NULL
 if (!is.null(fc_request$auth)) {
   # Removes "Bearer "

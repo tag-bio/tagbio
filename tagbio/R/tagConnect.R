@@ -17,6 +17,8 @@ TAGBIO_PLUGIN_CONTEXT <- "TAGBIO_PLUGIN_CONTEXT"
 TAGBIO_PLUGIN_ALLOW_CONFIG <- "TAGBIO_PLUGIN_ALLOW_CONFIG"
 # set by the plugin runner for an engine test run with no user session
 TAGBIO_PLUGIN_TEST <- "TAGBIO_PLUGIN_TEST"
+# set by the plugin runner to the engine packet's local server URL (carries the bound port, e.g. port=auto)
+TAGBIO_PLUGIN_URL <- "TAGBIO_PLUGIN_URL"
 # in-cluster FC service address (full name, so it resolves from notebooks as well as FC pods) and the
 # groups a test-run call carries (the header kung sets for a user)
 FC_SERVICE_DOMAIN <- "tagbio-app.svc.cluster.local"
@@ -186,9 +188,9 @@ tagConnect <- function(host_url = "", api_key = "", url = "", token = "") {
   }
 
   # look other places for url — FILE beats ENV, per key; host may be TAGBIO_HOST_URL or TAGBIO_BASE_URL.
-  # In a plugin (skip_config) do NOT consult env/file at all — fall straight to localhost.
+  # In a plugin (skip_config) do NOT consult env/file at all — use the engine's own server (packet URL), else localhost.
   if (url == "") {
-    url <- if (skip_config) LOCALHOST_URL else resolve_setting(config_data, c(TAGBIO_HOST_URL, TAGBIO_BASE_URL), LOCALHOST_URL)
+    url <- if (skip_config) plugin_local_url() else resolve_setting(config_data, c(TAGBIO_HOST_URL, TAGBIO_BASE_URL), LOCALHOST_URL)
   }
 
   # drop trailing slash if it exists
@@ -217,6 +219,12 @@ tagConnect <- function(host_url = "", api_key = "", url = "", token = "") {
   tc$token <- token
 
   tc
+}
+
+# The invoking FC server's local URL inside a plugin: the runner's packet URL, else the default port.
+plugin_local_url <- function() {
+  u <- Sys.getenv(TAGBIO_PLUGIN_URL)
+  if (nzchar(u)) u else LOCALHOST_URL
 }
 
 #' Print a tagConnect connection
