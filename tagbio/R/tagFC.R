@@ -427,6 +427,11 @@ get_background.tagFC <- function(.data) {
            "hangs. Use `!is.na(x)` for a not-null filter.", call. = FALSE)
     }
   }
+  # AND with an empty filter (e.g. `%in% character(0)`) matches nothing; send only that criterion,
+  # because the engine rejects other criteria intersected down to an empty set
+  if (any(vapply(criteria_list, function(crit) is(crit, "CategoricalNone"), logical(1)))) {
+    criteria_list <- list(CategoricalNone())
+  }
   bkg <- CategoricalCompound(criteria = criteria_list, operator = "AND")
   return(bkg)
 }

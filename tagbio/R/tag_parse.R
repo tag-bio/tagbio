@@ -174,6 +174,9 @@ tag_categorical_batch_op <- function(op, batch_op) {
           #  # variables should always be a list
           #  e2 <- list(e2)
           #}
+          # NA never matches, as in SQL IN; the engine rejects null variables
+          e2 <- e2[!is.na(e2)]
+          if (length(e2) == 0 && !!batch_op == "OR") return(CategoricalNone())
           CategoricalBatch(collection = e1, operator = !!batch_op,
                            variables = e2) # was list(e2)
         } else {
@@ -188,6 +191,8 @@ tag_categorical_batch_op <- function(op, batch_op) {
             #  # variables should always be a list
             #  e1 <- list(e1)
             #}
+            e1 <- e1[!is.na(e1)]
+            if (length(e1) == 0 && !!batch_op == "OR") return(CategoricalNone())
             CategoricalBatch(collection = e2, operator = !!batch_op,
                              variables = list(e1))
           } else {
