@@ -215,6 +215,19 @@ to_json.CategoricalBatch <- function(.Object) {
 }
 
 
+# Matches no entities. The engine reads an empty variable list as "no filter", so an empty `%in%`
+# (as in R, it matches nothing) is sent as the opposite of all entities instead.
+CategoricalNone <- function() {
+  structure(list(data_function_type = "categorical-opposite"), class = "CategoricalNone")
+}
+
+#' @export
+to_json.CategoricalNone <- function(.Object) {
+  list(data_function_type = "categorical-opposite",
+       criterion = list(data_function_type = "categorical-all"))
+}
+
+
 #' An S3 class representing a CategoricalCompound
 #'
 #' A categorical-compound variable object converts two or more categorical variable
