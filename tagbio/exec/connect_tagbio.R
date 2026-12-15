@@ -189,6 +189,10 @@ if (!is.null(fc_request$auth)) {
 # the cluster, as kung does, instead of through kung.
 if (isTRUE(fc_request$test) && is.null(fc_token)) {
   Sys.setenv(TAGBIO_PLUGIN_TEST = "1")
+  # the engine's route to other FCs (2.106.4+; "" when its server has none); older engines send none
+  if (!is.null(fc_request$test_fc_url)) {
+    Sys.setenv(TAGBIO_PLUGIN_TEST_FC_URL = fc_request$test_fc_url)
+  }
 }
 
 fc_user_email <- Sys.info()['user'] # default to local user
