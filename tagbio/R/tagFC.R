@@ -64,9 +64,9 @@ tagFC <- function(con, fc = "", qdelim = " = ") {
     # -- localhost serves a single unnamed FC (bare /q), not /fc-svc/<name>. Error clearly instead of
     # silently dialing the local server (which returns a confusing malformed-request error).
     if (con$url == "" || grepl(LOCALHOST, con$url, ignore.case = TRUE) || grepl(LOCALHOST_IP, con$url)) {
-      # an engine test run with no user session reaches the FC's in-cluster service directly, as kung does
+      # an engine test run with no user session reaches the other FC directly, by the route its server gives
       if (Sys.getenv(TAGBIO_PLUGIN_TEST) != "") {
-        fc_obj$url <- paste0("http://", fc, ".", FC_SERVICE_DOMAIN, ":", FC_SERVICE_PORT)
+        fc_obj$url <- test_fc_url(fc)
         fc_obj$con$test_groups <- TEST_GROUPS
         message("test run: reaching ", fc, " directly at ", fc_obj$url)
         return(fc_obj)
@@ -80,9 +80,31 @@ tagFC <- function(con, fc = "", qdelim = " = ") {
         call = NULL)))
     }
     fc_obj$url <- paste0(fc_obj$url, "/fc-svc/", fc)
+  } else if (Sys.getenv(TAGBIO_PLUGIN_CONTEXT) != "" && Sys.getenv(TAGBIO_PLUGIN_TEST) == "" &&
+             !(con$url == "" || grepl(LOCALHOST, con$url, ignore.case = TRUE) || grepl(LOCALHOST_IP, con$url))) {
+    # an unnamed connection to a remote host would reach that server directly, skipping kung's check of the user
+    stop(paste0("A plugin reaches another FC by name through the user's session, e.g. ",
+                "tbl(tagConnect(token = parameters$token, host_url = parameters$host_url), \"fc-name\"), ",
+                "not by its own address ('", con$url, "'). A direct FC address is only for server-run tests."),
+         call. = FALSE)
   }
 
   fc_obj
+}
+
+# A test run's address for another FC: the engine's test_fc_url ({fc} = the FC's name). Set but empty means the
+# server has no route configured; unset means an engine before 2.106.4, which assumed the legacy route.
+test_fc_url <- function(fc) {
+  route <- Sys.getenv(TAGBIO_PLUGIN_TEST_FC_URL, unset = NA)
+  if (is.na(route)) route <- LEGACY_TEST_FC_URL
+  if (!nzchar(route)) {
+    stop(structure(class = c("tagbio_remote_unavailable", "error", "condition"), list(
+      message = paste0("This test run can't reach '", fc, "': the FC server has no test_fc_url. Set it in ",
+                       "the server's arguments (e.g. test_fc_url=http://{fc}.<namespace>:8000 in the ",
+                       "deployment's fcArgs), or guard the call and degrade gracefully."),
+      call = NULL)))
+  }
+  gsub("{fc}", fc, route, fixed = TRUE)
 }
 
 

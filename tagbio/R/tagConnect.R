@@ -19,10 +19,11 @@ TAGBIO_PLUGIN_ALLOW_CONFIG <- "TAGBIO_PLUGIN_ALLOW_CONFIG"
 TAGBIO_PLUGIN_TEST <- "TAGBIO_PLUGIN_TEST"
 # set by the plugin runner to the engine packet's local server URL (carries the bound port, e.g. port=auto)
 TAGBIO_PLUGIN_URL <- "TAGBIO_PLUGIN_URL"
-# in-cluster FC service address (full name, so it resolves from notebooks as well as FC pods) and the
-# groups a test-run call carries (the header kung sets for a user)
-FC_SERVICE_DOMAIN <- "tagbio-app.svc.cluster.local"
-FC_SERVICE_PORT <- 8000
+# set by the plugin runner to the engine's test_fc_url (how a test run reaches another FC; {fc} = its name)
+TAGBIO_PLUGIN_TEST_FC_URL <- "TAGBIO_PLUGIN_TEST_FC_URL"
+# engines before 2.106.4 send no test_fc_url and assumed this route; remove once they are gone
+LEGACY_TEST_FC_URL <- "http://{fc}.tagbio-app.svc.cluster.local:8000"
+# the groups a test-run call carries (the header kung sets for a user)
 TEST_GROUPS <- "developer"
 
 # kung services (for data product discovery)
