@@ -88,10 +88,8 @@ rmd_updater <- function(rmd_file, email, analysis_url, data_updated = "") {
   yaml$params$tag_data <- ""
   yaml$params$tag_result <- ""
 
-  # save new rmd to temp file
-  # - save to same directory as original so that other content is accessible
+  # save new rmd to the session temp dir (never the FC repo); render knits it from the plugin's folder
   rmd_out_file <- tempfile(pattern = "_tmp_",
-                           tmpdir = dirname(rmd_file),
                            fileext = ".Rmd")
 
   con <- file(rmd_out_file, "w")
@@ -104,6 +102,9 @@ rmd_updater <- function(rmd_file, email, analysis_url, data_updated = "") {
 
   return(rmd_out_file)
 }
+
+# a plot outside knitr's devices would otherwise write Rplots.pdf into the FC repo
+options(device = function(...) grDevices::pdf(file = NULL))
 
 si <- sessionInfo()
 print(paste("Tagbio SDK Version:", si$otherPkgs$tagbio$Version))
@@ -270,6 +271,11 @@ if (!is.null(tag_params) & !is.null(tag_params$output_file) & !is.null(tag_param
     output_set <- TRUE
 }
 
+# render resolves a relative output path against the input's (temp) folder
+absolute_path <- function(path) {
+  if (grepl("^(/|~|[A-Za-z]:)", path)) path.expand(path) else file.path(getwd(), path)
+}
+
 ## render a notebook or execute function
 if (grepl(".Rmd", args$user_function)) {
   print("Knitting Rmd Now")
@@ -281,16 +287,15 @@ if (grepl(".Rmd", args$user_function)) {
 
   tryCatch(
     rmarkdown::render(rmd_tmp_file,
-                      #intermediates_dir=protocol_dir,
-                      #knit_root_dir=protocol_dir,
+                      knit_root_dir = dirname(normalizePath(args$user_function)),
                       params = list(tag_data = tag_data, tag_result = tag_result),
-                      output_file = args$output_file),
+                      output_file = absolute_path(args$output_file)),
     error=function(cond) {
+      # removed first, as messages fail once the FC is gone
+      file.remove(rmd_tmp_file)
       message("Rmarkdown render has failed.")
       message("Here's the error message:")
       message(cond)
-
-      # quit script with error code
       q(save = "no", status = 1)
     })
 
