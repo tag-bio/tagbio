@@ -12,14 +12,15 @@
 # when the engine process is gone. Mirrors tagbiopy/worker.py.
 
 # Attached: exactly what connect_tagbio.R attaches, so plugins see the same search path as a cold run. Loaded only
-# (not attached): what Rmd renders use, so a render skips loading it.
+# (not attached): what Rmd renders and the SDK's Parquet downloads use, so a child skips loading them. Not curl/httr:
+# loaded in the parent, they crash children in graphics devices (macOS, segfault in dev.off).
 suppressPackageStartupMessages({
   library("optparse")
   library("rjson")
   library("tidyverse")
   library("tagbio")
   library("yaml")
-  for (name in c("rmarkdown", "knitr")) requireNamespace(name, quietly = TRUE)
+  for (name in c("rmarkdown", "knitr", "bslib", "sass", "jquerylib", "cachem", "arrow", "bit64")) requireNamespace(name, quietly = TRUE)
 })
 
 worker_args <- commandArgs(trailingOnly = TRUE)
@@ -121,6 +122,46 @@ run_child <- function(con, job) {
   invisible(NULL)
 }
 
+# The packages this FC's plugins use (library(), require(), pkg::), loaded (not attached) one per idle moment after
+# READY, so a job never waits on more than one; skipped when their namespace imports reach curl/httr (see above).
+FORK_UNSAFE <- c("curl", "httr", "httr2")
+namespace_closure <- function(package) {
+  seen <- character(0)
+  todo <- package
+  while (length(todo) > 0) {
+    name <- todo[1]
+    todo <- todo[-1]
+    if (name %in% c(seen, "base", "R")) next
+    seen <- c(seen, name)
+    dir <- system.file(package = name)
+    if (!nzchar(dir)) next
+    imports <- tryCatch(parseNamespaceFile(name, dirname(dir))$imports, error = function(e) list())
+    imports <- unlist(lapply(imports, function(i) if (is.list(i)) i[[1]] else i))
+    depends <- tryCatch(names(tools:::.split_dependencies(utils::packageDescription(name)$Depends)), error = function(e) NULL)
+    todo <- c(todo, setdiff(c(imports, depends), seen))
+  }
+  seen
+}
+plugin_packages <- function() {
+  files <- list.files("protocols", pattern = "\\.(R|Rmd)$", recursive = TRUE, full.names = TRUE, ignore.case = TRUE)
+  files <- files[!grepl("^_tmp_", basename(files))]
+  code <- unlist(lapply(files, function(f) tryCatch(readLines(f, warn = FALSE), error = function(e) NULL)))
+  calls <- regmatches(code, gregexpr("(library|require|requireNamespace)\\(\\s*[\"']?[A-Za-z][A-Za-z0-9.]*|[A-Za-z][A-Za-z0-9.]*::", code))
+  names <- unique(gsub("^.*\\(\\s*[\"']?|::$", "", unlist(calls)))
+  names <- names[vapply(names, function(n) nzchar(system.file(package = n)), logical(1))]
+  setdiff(names, loadedNamespaces())
+}
+pending_packages <- tryCatch(plugin_packages(), error = function(e) character(0))
+preload_next <- function() {
+  name <- pending_packages[1]
+  pending_packages <<- pending_packages[-1]
+  if (name %in% loadedNamespaces() || length(intersect(namespace_closure(name), FORK_UNSAFE)) > 0) return(invisible(NULL))
+  suppressPackageStartupMessages(try(requireNamespace(name, quietly = TRUE), silent = TRUE))
+  # an .onLoad can still load one at run time: stop preloading rather than add more to a parent that has it
+  if (length(intersect(loadedNamespaces(), FORK_UNSAFE)) > 0) pending_packages <<- character(0)
+  invisible(NULL)
+}
+
 cat(sprintf("TAGBIO_WORKER_READY %d %s\n", port, token))
 flush(stdout())
 
@@ -128,6 +169,10 @@ while (engine_alive()) {
   if (difftime(Sys.time(), last_sweep, units = "mins") > 10) {
     try(sweep_tempdir(), silent = TRUE)
     last_sweep <- Sys.time()
+  }
+  if (length(pending_packages) > 0 && !isTRUE(socketSelect(list(server), timeout = 0))) {
+    preload_next()
+    next
   }
   con <- tryCatch(socketAccept(server, blocking = TRUE, open = "r+", timeout = 1), error = function(e) NULL)
   if (is.null(con)) next
